@@ -35,10 +35,10 @@ footer .controls{justify-self:end}
 #modes button{padding:9px 12px;gap:8px;white-space:nowrap;border-radius:9px;font-size:13px;line-height:18px}
 kbd{font:11px/16px ui-monospace,monospace;color:inherit;opacity:.72;border:1px solid #8393a65c;border-radius:4px;min-width:17px}
 #modes button[aria-pressed=true] kbd{border-color:#ffffff65}
-@media(max-width:1250px){#hint span{display:none}}
-@media(max-width:1100px){#hint{display:none}#modes kbd{display:none}}
+@media(max-width:1400px){#hint span{display:none}}
+@media(max-width:1250px){#hint{display:none}#modes kbd{display:none}}
 @media(max-width:950px){footer{grid-template-columns:minmax(0,1fr) auto;row-gap:14px;padding-top:0}#modes{grid-column:1/-1;grid-row:1}footer section{grid-row:2}}
-@media(max-width:390px){#modes button{padding:9px 10px;font-size:12px}#modes{gap:1px}}
+@media(max-width:440px){#modes button{padding:9px clamp(5px,calc(10vw - 26px),10px);font-size:12px}#modes{gap:1px}}
 #tools{display:flex;align-items:center;justify-self:end;gap:20px}
 #rankToggle{background:#ffffffc9;border:1px solid #d4dee7;gap:7px;font-size:13px;padding:9px 12px;white-space:nowrap}
 #rankToggle:hover,#rankToggle[aria-expanded=true]{background:white;border-color:#a6b6c9;color:#1e3246}
@@ -90,6 +90,7 @@ kbd{font:11px/16px ui-monospace,monospace;color:inherit;opacity:.72;border:1px s
 <button type="button" data-mode="clay" aria-pressed="false" aria-label="白模" aria-keyshortcuts="2" title="白模 (2)">白模<kbd aria-hidden="true">2</kbd></button>
 <button type="button" data-mode="wire" aria-pressed="false" aria-label="线框" aria-keyshortcuts="3" title="线框 (3)">线框<kbd aria-hidden="true">3</kbd></button>
 <button type="button" data-mode="overlay" aria-pressed="false" aria-label="白模＋线框" aria-keyshortcuts="4" title="白模＋线框 (4)">白模＋线框<kbd aria-hidden="true">4</kbd></button>
+<button type="button" data-mode="xray" aria-pressed="false" aria-label="线框透视" aria-keyshortcuts="5" title="线框透视 (5)">线框透视<kbd aria-hidden="true">5</kbd></button>
 </div>
 <div class="controls"><span id="hint"><span>点击选中 · </span>左键旋转 · 中键平移 · 滚轮缩放</span><button id="isolate" type="button" aria-pressed="false" hidden>隐藏其他</button><button id="reset" aria-label="重置视角" title="重置视角"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg><span>重置视角</span></button></div></footer>
 <script type="module" src="/viewer.js"></script></body></html>

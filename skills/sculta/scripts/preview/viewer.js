@@ -14,6 +14,9 @@ const depth=new T.MeshBasicMaterial({
 const wire=new T.MeshBasicMaterial({
   wireframe:true,color:0x1d4874,toneMapped:false,transparent:true,opacity:.76,depthWrite:false
 });
+const xray=wire.clone();
+xray.depthTest=false;
+xray.opacity=.26;
 const overlay=new T.MeshBasicMaterial({
   wireframe:true,color:0x182738,toneMapped:false,transparent:true,opacity:.43,depthWrite:false
 });
@@ -26,6 +29,11 @@ function renderPreview(){
   }
   const originalLighting=scene.environmentIntensity;
   try{
+    if(mode==='xray'){
+      useMaterial(xray);
+      renderer.render(root,camera);
+      return;
+    }
     if(mode==='wire'){
       // Prime the depth buffer so only visible triangle edges appear.
       useMaterial(depth);
@@ -62,11 +70,18 @@ const behind=new T.MeshBasicMaterial({
   color:0xff7a14,transparent:true,opacity:.24,depthWrite:false,depthFunc:T.GreaterDepth,toneMapped:false
 });
 const orangeLines=new T.MeshBasicMaterial({wireframe:true,color:0xf56704,depthWrite:false,toneMapped:false});
+const xrayLines=orangeLines.clone();
+xrayLines.depthTest=false;
 const darkLines=new T.MeshBasicMaterial({wireframe:true,color:0x923509,depthWrite:false,toneMapped:false});
 function drawSelection(){
   renderer.autoClear=false;
   try{
     renderer.render(wash,screenCamera);
+    if(mode==='xray'){
+      focusScene.overrideMaterial=xrayLines;
+      renderer.render(focusScene,camera);
+      return;
+    }
     // A faint silhouette locates internal parts selected from the ranking.
     behind.wireframe=mode==='wire';
     focusScene.overrideMaterial=behind;
@@ -92,7 +107,7 @@ for(const button of modes)button.onclick=()=>setMode(button);
 addEventListener('keydown',event=>{
   if(event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)return;
   if(event.key==='Escape'){pick(null);showRanking(false);return}
-  if(/^[1-4]$/.test(event.key))setMode(modes[Number(event.key)-1]);
+  if(/^[1-5]$/.test(event.key))setMode(modes[Number(event.key)-1]);
 });
 function fit(reset=true){
  if(!area.clientHeight || !area.clientWidth)return;
