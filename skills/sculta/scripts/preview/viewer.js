@@ -95,37 +95,58 @@ function drawSelection(){
   }finally{renderer.autoClear=true}
 }
 const clipToggle=$('#clipToggle'),clipPanel=$('#clips'),clipRows=$('#clipRows'),clipReset=$('#clipReset');
-let mixer=null,action=null,lastTick=null;
+const clipAll=$('#clipAll'),clipSync=$('#clipSync');
+let mixer=null,actions=[],paused=false,lastTick=null;
 function showClips(open){
   if(open)showRanking(false);
   clipPanel.hidden=!open;
   clipToggle.setAttribute('aria-expanded',String(open));
 }
 clipToggle.onclick=()=>showClips(clipPanel.hidden);
+const chosenClips=()=>[...clipRows.children].filter(row=>row.check?.checked).map(row=>row.clip);
+const currentClips=clips=>actions.length===clips.length && actions.every((a,i)=>a.getClip()===clips[i]);
+const running=()=>actions.some(a=>a.isRunning());
 function updateClipButtons(){
-  clipReset.disabled=!action;
+  const chosen=chosenClips(),count=chosen.length;
+  const label=!running()?'重播':paused?'继续':'暂停';
+  clipReset.disabled=!actions.length;
+  clipAll.checked=count>0 && count===clipRows.childElementCount;
+  clipAll.indeterminate=count>0 && !clipAll.checked;
+  clipSync.disabled=!count;
+  const command=count && currentClips(chosen)?label:'播放';
+  clipSync.textContent=count>1?'同步'+command+' ('+count+')':command+'所选';
   for(const row of clipRows.children){
-    const active=row.clip===action?.getClip();
-    row.setAttribute('aria-pressed',String(active));
-    row.lastChild.textContent=!active?'播放':!action.paused?'暂停':action.time>=row.clip.duration?'重播':'继续';
+    const grouped=row.check?.checked && count>1;
+    const active=currentClips(grouped?chosen:[row.clip]);
+    row.button.setAttribute('aria-pressed',String(active));
+    row.button.lastChild.textContent=active?label:grouped?'同步播放':'播放';
   }
 }
 function resetClip(){
   mixer?.stopAllAction();
-  action=null;
+  actions=[];
+  paused=false;
   lastTick=null;
   updateClipButtons();
   draw();
 }
 clipReset.onclick=resetClip;
-function toggleClip(clip){
-  if(action?.getClip()===clip && action.time<clip.duration){
-    action.paused=!action.paused;
+clipAll.onchange=()=>{
+  for(const row of clipRows.children)row.check.checked=clipAll.checked;
+  updateClipButtons();
+};
+clipSync.onclick=()=>toggleClips(chosenClips());
+function toggleClips(clips){
+  if(currentClips(clips) && running()){
+    paused=!paused;
   }else{
     mixer.stopAllAction();
-    action=mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1);
-    action.clampWhenFinished=true;
-    action.play();
+    paused=false;
+    actions=clips.map(clip=>{
+      const action=mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1);
+      action.clampWhenFinished=true;
+      return action.play();
+    });
   }
   lastTick=null;
   updateClipButtons();
@@ -135,32 +156,47 @@ function setClips(root,clips=[]){
   if(mixer){
     mixer.stopAllAction();
     mixer.uncacheRoot(mixer.getRoot());
-    mixer=action=lastTick=null;
+    mixer=lastTick=null;
+    actions=[];
+    paused=false;
   }
   showClips(false);
   clipRows.replaceChildren();
   clipToggle.hidden=!clips.length;
+  $('#clipBatch').hidden=clips.length<2;
   if(!clips.length)return;
   $('#clipCount').textContent=clips.length;
   mixer=new T.AnimationMixer(root);
-  mixer.addEventListener('finished',updateClipButtons);
   clips.forEach((clip,i)=>{
-    const row=document.createElement('button'),name=document.createElement('span'),duration=document.createElement('small');
+    const row=document.createElement('div'),name=document.createElement('span'),duration=document.createElement('small');
     name.textContent=row.title=clip.name || '动画 '+(i+1);
     duration.textContent=clip.duration.toFixed(2)+' s';
     row.clip=clip;
-    row.append(name,duration,document.createElement('b'));
-    row.onclick=()=>toggleClip(clip);
+    if(clips.length>1){
+      const label=document.createElement('label');
+      row.check=document.createElement('input');
+      row.check.type='checkbox';
+      row.check.setAttribute('aria-label','选择 '+row.title);
+      row.check.onchange=updateClipButtons;
+      label.append(row.check);
+      row.append(label);
+    }
+    row.button=document.createElement('button');
+    row.button.append(name,duration,document.createElement('b'));
+    row.button.onclick=()=>toggleClips(row.check?.checked?chosenClips():[clip]);
+    row.append(row.button);
     clipRows.append(row);
   });
   updateClipButtons();
 }
 const draw=()=>{if(!raf)raf=requestAnimationFrame(now=>{
   raf=0;
-  if(action?.isRunning()){
+  // One mixer clock starts all clips together. Shorter clips hold their last pose.
+  if(!paused && running()){
     mixer.update(lastTick===null?0:(now-lastTick)/1000);
     lastTick=now;
-    if(action.isRunning())draw();
+    if(running())draw();
+    else updateClipButtons();
   }
   if(picked)syncSelection();
   renderPreview();
@@ -191,6 +227,19 @@ function fit(reset=true){
  }
  controls.maxDistance=d*2;controls.update();draw()
 }
+function setDarkRoom(dark){
+  document.body.classList.toggle('dark',dark);
+  $('#darkRoom').setAttribute('aria-pressed',String(dark));
+  $('#darkRoom').title=dark?'切换到亮房':'切换到暗房';
+  // Keep the studio lighting, exposure and model materials identical in both rooms.
+  wire.color.setHex(dark?0x9fcaff:0x1d4874);
+  xray.color.copy(wire.color);
+  wash.material.color.setHex(dark?0x0b1019:0xf1f5fa);
+  plane.material.color.setHex(dark?0x000000:0x1b2741);
+  plane.material.opacity=dark?.44:.18;
+  ao.material.color.setHex(dark?0x000000:0xffffff);
+  draw();
+}
 function init(){
  renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -218,6 +267,14 @@ function init(){
  rad.addColorStop(0,'rgba(18,29,46,.55)');rad.addColorStop(.56,'rgba(26,36,55,.29)');rad.addColorStop(1,'rgba(33,48,67,0)');ctx.fillStyle=rad;ctx.fillRect(0,0,256,256);
  ao=new T.Mesh(new T.PlaneGeometry(6.3,8.1),new T.MeshBasicMaterial({map:new T.CanvasTexture(tex),transparent:true,depthWrite:false,toneMapped:false}));
  ao.rotation.x=-Math.PI/2;scene.add(ao);ao.visible=false;
+ let dark=false;
+ try{dark=localStorage.getItem('sculta.darkRoom')==='true'}catch{}
+ setDarkRoom(dark);
+ $('#darkRoom').onclick=()=>{
+   dark=!dark;
+   setDarkRoom(dark);
+   try{localStorage.setItem('sculta.darkRoom',String(dark))}catch{}
+ };
  $('#reset').onclick=()=>fit();new ResizeObserver(()=>fit(false)).observe(area);fit()
 }
 
