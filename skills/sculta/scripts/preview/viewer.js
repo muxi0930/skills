@@ -94,8 +94,76 @@ function drawSelection(){
     }
   }finally{renderer.autoClear=true}
 }
-const draw=()=>{if(!raf)raf=requestAnimationFrame(()=>{
-  raf=0;renderPreview();
+const clipToggle=$('#clipToggle'),clipPanel=$('#clips'),clipRows=$('#clipRows'),clipReset=$('#clipReset');
+let mixer=null,action=null,lastTick=null;
+function showClips(open){
+  if(open)showRanking(false);
+  clipPanel.hidden=!open;
+  clipToggle.setAttribute('aria-expanded',String(open));
+}
+clipToggle.onclick=()=>showClips(clipPanel.hidden);
+function updateClipButtons(){
+  clipReset.disabled=!action;
+  for(const row of clipRows.children){
+    const active=row.clip===action?.getClip();
+    row.setAttribute('aria-pressed',String(active));
+    row.lastChild.textContent=!active?'播放':!action.paused?'暂停':action.time>=row.clip.duration?'重播':'继续';
+  }
+}
+function resetClip(){
+  mixer?.stopAllAction();
+  action=null;
+  lastTick=null;
+  updateClipButtons();
+  draw();
+}
+clipReset.onclick=resetClip;
+function toggleClip(clip){
+  if(action?.getClip()===clip && action.time<clip.duration){
+    action.paused=!action.paused;
+  }else{
+    mixer.stopAllAction();
+    action=mixer.clipAction(clip).reset().setLoop(T.LoopOnce,1);
+    action.clampWhenFinished=true;
+    action.play();
+  }
+  lastTick=null;
+  updateClipButtons();
+  draw();
+}
+function setClips(root,clips=[]){
+  if(mixer){
+    mixer.stopAllAction();
+    mixer.uncacheRoot(mixer.getRoot());
+    mixer=action=lastTick=null;
+  }
+  showClips(false);
+  clipRows.replaceChildren();
+  clipToggle.hidden=!clips.length;
+  if(!clips.length)return;
+  $('#clipCount').textContent=clips.length;
+  mixer=new T.AnimationMixer(root);
+  mixer.addEventListener('finished',updateClipButtons);
+  clips.forEach((clip,i)=>{
+    const row=document.createElement('button'),name=document.createElement('span'),duration=document.createElement('small');
+    name.textContent=row.title=clip.name || '动画 '+(i+1);
+    duration.textContent=clip.duration.toFixed(2)+' s';
+    row.clip=clip;
+    row.append(name,duration,document.createElement('b'));
+    row.onclick=()=>toggleClip(clip);
+    clipRows.append(row);
+  });
+  updateClipButtons();
+}
+const draw=()=>{if(!raf)raf=requestAnimationFrame(now=>{
+  raf=0;
+  if(action?.isRunning()){
+    mixer.update(lastTick===null?0:(now-lastTick)/1000);
+    lastTick=now;
+    if(action.isRunning())draw();
+  }
+  if(picked)syncSelection();
+  renderPreview();
   if(picked && !isolated)drawSelection();
 })};
 function setMode(button){
@@ -106,7 +174,7 @@ function setMode(button){
 for(const button of modes)button.onclick=()=>setMode(button);
 addEventListener('keydown',event=>{
   if(event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)return;
-  if(event.key==='Escape'){pick(null);showRanking(false);return}
+  if(event.key==='Escape'){pick(null);showRanking(false);showClips(false);return}
   if(/^[1-5]$/.test(event.key))setMode(modes[Number(event.key)-1]);
 });
 function fit(reset=true){
@@ -201,7 +269,7 @@ function status(){
 function select(i) {
   if(selected!==i){
     attempt++;loading='';problem='';displayed='';refreshParts(null);
-    if(model){scene.remove(model);dispose(model);model=null;ao.visible=false;draw()}
+    if(model){setClips();scene.remove(model);dispose(model);model=null;ao.visible=false;draw()}
   }
   selected=i;
   for(const [j,b] of [...$('nav').children].entries()) b.setAttribute('aria-pressed',String(i===j));
@@ -329,6 +397,7 @@ function makeRanking(){
   rows.append(list);
 }
 function showRanking(open){
+  if(open)showClips(false);
   rank.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
   if(open){makeRanking();markRow()}
 }
@@ -342,6 +411,18 @@ function refreshParts(next){
   const match=keep && stats?.parts.find(p=>p.name===keep.name && p.path===keep.path);
   pick(match??null);
 }
+// Highlights and isolated parts use copies outside the animated hierarchy.
+function syncSelection(){
+  picked.meshes.forEach((source,i)=>{
+    const copy=focusMeshes.children[i];
+    source.updateWorldMatrix(true,false);
+    if(source.isInstancedMesh){
+      source.getMatrixAt(picked.instance,copy.matrix);
+      copy.matrix.premultiply(source.matrixWorld);
+    }else copy.matrix.copy(source.matrixWorld);
+    copy.matrixWorldNeedsUpdate=true;
+  });
+}
 function pick(part){
   picked=part;$('#partInfo').hidden=!part;
   focusMeshes.clear();
@@ -352,12 +433,10 @@ function pick(part){
     const g=part.group;
     $('#partShared').textContent=g.count>1?'同网格 '+fmt(g.count)+' 个 · 合计 '+fmt(g.triangles)+' 面（'+share(g.triangles)+'）':'';
     for(const source of part.meshes){
-      const copy=new T.Mesh(source.geometry,orange);
+      const copy=source.isSkinnedMesh?source.clone(false):new T.Mesh(source.geometry,orange);
+      if(source.morphTargetInfluences)copy.morphTargetInfluences=source.morphTargetInfluences;
       originals.set(copy,originals.get(source));
       copy.matrixAutoUpdate=false;
-      source.updateWorldMatrix(true,false);
-      if(source.isInstancedMesh)source.getMatrixAt(part.instance,copy.matrix);
-      copy.matrix.premultiply(source.matrixWorld);
       focusMeshes.add(copy);
     }
   }
@@ -384,11 +463,12 @@ canvas.addEventListener('pointerup',e=>{
   pick(hit?stats.hits.get(hit.object)[hit.instanceId??0]:null);
 });
 
-function replace(root,parser){
+function replace({scene:root,parser,animations}){
   const box=new T.Box3().setFromObject(root,true), size=box.getSize(new T.Vector3()), center=box.getCenter(new T.Vector3());
   const scale=5.3/size.length();
   if(!Number.isFinite(scale)||scale<=0)throw Error('无法读取模型尺寸');
   const next=indexParts(root,parser);
+  setClips(root,animations);
   if(model){scene.remove(model);dispose(model)}
   model=new T.Group();model.add(root);model.scale.setScalar(scale);model.position.copy(center).multiplyScalar(-scale);
   scene.add(model);
@@ -407,7 +487,7 @@ async function loadCurrent(){
     if(!response.ok)throw Error(await response.text());
     const gltf=await loader.parseAsync(await response.arrayBuffer(),'');
     if(stamp!==attempt){dispose(gltf.scene);return}
-    replace(gltf.scene,gltf.parser);displayed=key;
+    replace(gltf);displayed=key;
   }catch(e){
     if(stamp!==attempt)return;
     problem=e.message.slice(0,350);
@@ -415,6 +495,7 @@ async function loadCurrent(){
   loading='';status();
 }
 function connect(){
+  lastTick=null;
   events?.close();
   if(document.hidden)return;
   events=new EventSource('/events');

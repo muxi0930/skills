@@ -40,12 +40,22 @@ kbd{font:11px/16px ui-monospace,monospace;color:inherit;opacity:.72;border:1px s
 @media(max-width:950px){footer{grid-template-columns:minmax(0,1fr) auto;row-gap:14px;padding-top:0}#modes{grid-column:1/-1;grid-row:1}footer section{grid-row:2}}
 @media(max-width:440px){#modes button{padding:9px clamp(5px,calc(10vw - 26px),10px);font-size:12px}#modes{gap:1px}}
 #tools{display:flex;align-items:center;justify-self:end;gap:20px}
-#rankToggle{background:#ffffffc9;border:1px solid #d4dee7;gap:7px;font-size:13px;padding:9px 12px;white-space:nowrap}
-#rankToggle:hover,#rankToggle[aria-expanded=true]{background:white;border-color:#a6b6c9;color:#1e3246}
-#rankToggle[aria-expanded=true] .chevron{transform:rotate(180deg)}
+#tools button{background:#ffffffc9;border:1px solid #d4dee7;gap:7px;font-size:13px;padding:9px 12px;white-space:nowrap}
+#tools button:hover,#tools button[aria-expanded=true]{background:white;border-color:#a6b6c9;color:#1e3246}
+#tools button[aria-expanded=true] .chevron{transform:rotate(180deg)}
 #rankToggle:disabled{opacity:.55;cursor:default}
-#ranking,#partInfo{position:absolute;background:#fffffff2;border:1px solid #d7e0e9;border-radius:14px;box-shadow:0 7px 26px #1930470d;backdrop-filter:blur(12px);font-size:13px;font-variant-numeric:tabular-nums}
-#ranking{top:0;right:clamp(18px,3vw,56px);width:min(332px,calc(100% - 36px));max-height:min(100% - 8px,500px);padding:7px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:2}
+#ranking,#clips,#partInfo{position:absolute;background:#fffffff2;border:1px solid #d7e0e9;border-radius:14px;box-shadow:0 7px 26px #1930470d;backdrop-filter:blur(12px);font-size:13px;font-variant-numeric:tabular-nums}
+#ranking,#clips{top:0;right:clamp(18px,3vw,56px);width:min(332px,calc(100% - 36px));max-height:min(100% - 8px,500px);padding:7px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:2}
+#clipToggle[hidden]{display:none}
+#clipHead{position:sticky;top:-7px;display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 10px;background:white;border-bottom:1px solid #eaf0f6}
+#clipReset{font-size:12px;padding:7px 9px}
+#clipReset:disabled{opacity:.5;cursor:default}
+#clipRows button{width:100%;padding:11px 10px;text-align:left}
+#clipRows span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#clipRows small{font-size:12px;opacity:.76}
+#clipRows b{font-weight:550;color:#1968b4}
+#clipRows button[aria-pressed=true] b{color:#94d6ff}
+@media(min-width:841px){header:has(#clipToggle:not([hidden])){grid-template-columns:1fr minmax(0,auto) minmax(max-content,1fr)}header:has(#clipToggle:not([hidden])) nav{min-width:0}}
 .rankRow{width:100%;display:grid;grid-template-columns:25px minmax(0,1fr) 58px 53px;gap:6px;text-align:right;padding:9px 8px;line-height:18px;border-radius:8px}
 .rankRow span:first-child{color:#8494a6;text-align:center;font-size:12px}
 .rankRow span:nth-child(2){text-align:left;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color:#233444}
@@ -64,20 +74,27 @@ kbd{font:11px/16px ui-monospace,monospace;color:inherit;opacity:.72;border:1px s
 #partShared:empty{display:none}
 #error.warning{z-index:3}
 @media(max-width:1110px){#tools{gap:10px}#live span{display:none}.brand span{display:none}}
-@media(max-width:840px){#ranking{top:9px;max-height:calc(100% - 18px)}#tools{gap:15px}#live span{display:inline}}
-@media(max-width:540px){#live span{display:none}#rankToggle{padding:8px 10px}#partInfo{left:16px;padding:10px 14px;font-size:12px}#partInfo strong{font-size:13px}#partPath{margin:1px 0 3px}}
-@media(max-height:560px){#partInfo{max-height:60%;overflow:auto}#ranking{max-height:95%}}
+@media(max-width:840px){#ranking,#clips{top:9px;max-height:calc(100% - 18px)}#tools{gap:15px}#live span{display:inline}}
+@media(max-width:540px){#live span{display:none}#tools button{padding:8px 10px}#tools:has(#clipToggle:not([hidden])){gap:9px}#partInfo{left:16px;padding:10px 14px;font-size:12px}#partInfo strong{font-size:13px}#partPath{margin:1px 0 3px}}
+@media(max-width:390px){#tools:has(#clipToggle:not([hidden])) button svg:first-child{display:none}}
+@media(max-width:360px){header:has(#clipToggle:not([hidden])){gap:10px;padding-inline:12px}#tools:has(#clipToggle:not([hidden])) button{padding-inline:7px;gap:4px}}
+@media(max-height:560px){#partInfo{max-height:60%;overflow:auto}#ranking,#clips{max-height:95%}}
 </style>
 
 </head><body>
 <header><div class="brand"><svg width="27" height="30" viewBox="0 0 28 30" fill="#172330"><path d="M14 0 27 7.4 14 15 1 7.4zM1 10.7 12.7 17.4V30L1 23.2zM27 10.7 15.3 17.4V30L27 23.2z"/></svg>Sculta<span>模型预览</span></div>
 <nav aria-label="选择模型"></nav><div id="tools">
 <div id="live"><i></i><span>正在连接</span></div>
+<button id="clipToggle" aria-controls="clips" aria-expanded="false" hidden><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>动画 <span id="clipCount"></span><svg class="chevron" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
 <button id="rankToggle" aria-controls="ranking" aria-expanded="false" disabled><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 4h16M2 10h11M2 16h6"/></svg>面数排行<svg class="chevron" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
 </div></header>
 <main><canvas aria-label="三维模型"></canvas><aside id="ranking" aria-label="零件面数排行" hidden>
 <div id="rankHead" class="rankRow"><span>#</span><span>零件</span><span>三角面</span><span>占比</span></div>
 <div id="rankRows"></div>
+</aside>
+<aside id="clips" aria-label="模型动画" hidden>
+<div id="clipHead"><strong>动画片段</strong><button id="clipReset" disabled>恢复初始姿态</button></div>
+<div id="clipRows"></div>
 </aside>
 <section id="partInfo" aria-live="polite" aria-label="选中零件" hidden>
 <button id="clearPart" title="取消选中 (Esc)" aria-label="取消选中"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3l10 10M3 13 13 3"/></svg></button>
