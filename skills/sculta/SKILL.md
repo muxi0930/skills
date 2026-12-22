@@ -153,6 +153,22 @@ Minimize round-trips and output tokens by treating `Sculta-Pipe` as a parametric
   - `remesh`: `remesh(voxel_size=)`, `bisect(normal=, offset=)`
   - `scene` covers parent nodes (`part | group("roof/panels")`), `pivot("base")` and copies sharing one mesh (`inst(_tile, at=[(0,0,0),(2,0,0)], group="roof/panels")`). Export all copies with `--scene` / `scene: true` across `.glb`, `.blend`, `.obj`, `.3mf`, `.stl`, `.step`, `.png`, `.svg`
 
+**Required advanced-topic lookup:** Before first using an advanced topic in a modeling task, you MUST query the current engine reference with `sculta spec --topic <name>` or MCP `inspect({ topic: "<name>" })`. Use the returned documentation to determine parameters and behavior; the abbreviated signatures and ellipses in this skill are not complete interfaces. Reuse a topic already queried in the same task instead of querying it again.
+
+**Choose operations by modeling intent:** Use these as starting points when they fit the geometry.
+
+| Modeling need | Operations to consider first | Reference before use |
+|---|---|---|
+| Curved pipes, cables, or parts following a curve | `bezier()` / `nurbs()` paths with `tube()` / `sweep()` | `curves` topic |
+| Springs or general helical tubes | A parametric helical path with `tube()` / `sweep()`; distinguish these from screw-thread solids | `curves` topic |
+| Screw or bolt threads | `thread()` | Existing bolt recipe |
+| Gears and meshing assemblies | `gear()` | Existing gear recipe |
+| Circular repeated arrangements | `pattern_radial()` / `radial()` | Existing operator reference |
+| Bending, twisting, tapering, or warping along a path | `deform()` | `deform` topic |
+| UV unwrapping, tangents, normals, or mesh simplification | `unwrap()`, `tangents()`, `smooth()`, `decimate()` | `uv` topic |
+| Remeshing or planar cuts | `remesh()` / `bisect()` | `remesh` topic |
+| Hierarchical groups or shared-mesh instances | `group()` / `inst()` | `scene` topic |
+
 ---
 
 ## 4. Verified Recipes
