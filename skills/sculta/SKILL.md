@@ -5,7 +5,7 @@ description: Use Sculta for parametric 3D modeling, CAD assemblies, mesh inspect
 
 # Sculta — Headless 3D Modeling Skill
 
-Sculta is a headless Rust modeling engine that evaluates `Sculta-Pipe` scripts without a GPU. This guide targets [Sculta 0.5.0](https://github.com/wrong-nebula/sculta/releases/tag/v0.5.0), including the [0.4.8 modeling and export additions](https://github.com/wrong-nebula/sculta/releases/tag/v0.4.8). Check the active interface before choosing flags or loading assets.
+Sculta is a headless Rust modeling engine that evaluates `Sculta-Pipe` scripts without a GPU. This guide targets [Sculta 0.6.0](https://github.com/wrong-nebula/sculta/releases/tag/v0.6.0) and includes the [0.5.1 modeling and rendering features](https://github.com/wrong-nebula/sculta/releases/tag/v0.5.1). Check the active interface before choosing flags or loading assets.
 
 ## Automatic live preview and step reporting
 
@@ -64,7 +64,7 @@ The server exposes four tools. Use `--log <path>` for an optional JSONL session 
 - `export` — Export to `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.png`, or `.blend` (via local Blender bridge). Use `paths: [...]` for batching and `scene: true` for assemblies. For PNGs, `eval` and `export` accept `view` (angles below), `mode` (`shaded`, `section`, `wire`, `scale`) and `inline: false` to omit the image from the response when saving to disk.
 
 ### Option B — CLI (single-shot Unix pipes)
-Run `sculta --help` to identify the active CLI. The global npm package provides both `sculta` and `sculta-3d` and shows `(WASM)` in the help banner. In npm 0.5.0, `--draw` requires SVG and the CLI rejects `--turntable`, `--max-faces` and `--max-import-bytes`. For PDF blueprints, turntables or configurable budgets, check the native CLI's help before using those features.
+Run `sculta --version` and `sculta --help` to identify the active CLI. The global npm package provides both `sculta` and `sculta-3d` and shows `(WASM)` in the help banner. In npm 0.6.0, `--draw` requires SVG and the CLI rejects `--turntable`, `--max-faces` and `--max-import-bytes`. Check native CLI help before using PDF blueprints, turntables or configurable budgets.
 ```bash
 sculta spec                                       # Core language reference and topic index
 sculta spec --topic deform                        # Query a topic before using it
@@ -85,7 +85,7 @@ EOF
 
 ### Option C — Node.js API (WASM assets)
 
-The npm 0.5.0 CLI and MCP preload literal paths for `load()`, `load_scene()` and `include()`. Their preloaders skip CSV, JSON, height maps, material textures and fonts referenced by other operators. Register those bytes with `insertAsset` before `eval` and use the same key in the script. This example uses the global npm installation on macOS and a small in-memory CSV grid.
+The npm 0.6.0 CLI and MCP preload literal paths for `load()`, `import()`, `load_scene()`, `load_solid()` and `include()`. Their preloaders skip CSV, JSON, height maps, material textures and fonts referenced by other operators. Register those bytes with `insertAsset` before `eval` and use the same key in the script. This example uses the global npm installation on macOS and a small in-memory CSV grid.
 
 ```sh
 SCULTA_MODULE="$(npm root -g)/sculta-3d/lib/index.mjs" node --input-type=module <<'JS'
@@ -103,11 +103,16 @@ For a project dependency, import `loadSculta` from `"sculta-3d"`. To load a file
 
 ---
 
-## 2. Token-Efficient Modeling Workflow
+## 2. Choose a Modeling Workflow
 
-Minimize round-trips and output tokens by treating `Sculta-Pipe` as a parametric script rather than stepping one primitive per turn:
+- **Dimensioned CAD parts** — Batch the geometry into 1–2 parametric `eval` calls. Check `WT=ok NM=0 B=0`, dimensions, volume and required clearances against the specification.
+- **Open-ended, detailed props** — Read the `patterns` topic first. Shape the silhouette with contoured profiles, split functional parts by material and group, and instance repeated details. Inspect a four-view PNG with `sculta eval --strict --critique --profile visual --scene --render preview.png --view quad --size 1024 model.sculta` (use the wrapper during live preview). Refine proportions, contacts and surface details in targeted passes, typically 2–3. A watertight mesh can still have the wrong silhouette.
 
-1. **Batch the whole part or assembly into 1–2 `eval` calls.** Define shared parameters as scalars (which persist across MCP `eval` calls), reuse geometry with `def name(p1, p2=default) = expr` macros and `[expr for i in range(n)]` comprehensions, and prefix temporary cutters/helpers with `_` (`_tmp = ...`) so they stay local and never pollute `scene.parts` or `scene: true` exports.
+For `lint` or `eval --critique`, choose `--profile general` (default), `mechanical`, `print` or `visual`. The visual profile retains the contact graph but can suppress `PART_INTERSECTION` for small embedded details. Check fit with the appropriate engineering profile and explicit clearances. Read `lint.findings` and `lint.contacts` from `eval --json --critique` to avoid a duplicate lint pass. Standalone `lint --json` returns `findings` and `contacts` at the top level. The npm MCP `inspect` tool accepts `lint: true` without a profile selector.
+
+### Shared modeling rules
+
+1. **Reuse parameters and geometry.** Define shared parameters as scalars (which persist across MCP `eval` calls), reuse geometry with `def name(p1, p2=default) = expr` macros and `[expr for i in range(n)]` comprehensions, and prefix temporary cutters/helpers with `_` (`_tmp = ...`) so they stay local and never pollute `scene.parts` or `scene: true` exports.
 2. **Set coordinates (Z-up) and unit upfront.** Numbers default to meters; for mm/in parts, start with `units("mm")` (or `sculta eval --unit mm`) so `.3mf`/`.step` open at the right size (`.glb` scales to metres; `.stl`/`.obj` keep model units). Primitives center at `(0, 0, 0)` unless placed with `at=(x,y,z)` or `z0=Z` (`z0=` overrides Z if both are given).
 3. **Skip routine checkpoints.** `eval` with `strict: true` (default) already auto-rolls back on any error or watertightness failure (`WT!=ok`, `NM>0`). Only call `tx(action="checkpoint", tag="...")` before genuinely risky or exploratory edits you may want to discard even if they succeed.
 4. **Verify each diff and check the final assembly.** Check `WT=ok NM=0`, `bbox`/`size`, `vol`, `genus`, and geometric queries (`clearance(a, b)`, `section(part, z)`) directly in the `eval` output. For a final still preview, use `export({ path: "preview.png", scene: true })` (MCP) or `sculta eval --scene --render preview.png ...` (CLI) — **never boolean-merge (`add`) separate scene parts just to export or preview them together**; `--scene` / `scene: true` exports all named parts with their materials intact.
@@ -117,7 +122,7 @@ Minimize round-trips and output tokens by treating `Sculta-Pipe` as a parametric
 
 ## 3. Sculta-Pipe Language Reference
 
-- **Syntax:** `name = expr | op | op` (multi-line `|` supported). Assign edits back to a part, e.g. `plate = plate | cut(tool)`. A standalone mesh becomes `result` only when there are no named parts. Assign mesh lists or use `part = union([...])`.
+- **Syntax:** `name = expr | op | op` supports multiline pipelines. A leading or trailing `+` also continues an expression across lines. Assign edits back to a part, e.g. `plate = plate | cut(tool)`. A standalone mesh becomes `result` only when there are no named parts. Assign mesh lists or use `part = union([...])`.
 - **Comments** start with `#` and run to the end of the line. Use `//` for floor division. Block comments (`/* */`) are unsupported.
 - **Parametric helpers:**
   - Persistent scalars across MCP `eval` calls (`m = 2.0`, `h = 8.0`; rolled back by `tx`).
@@ -146,7 +151,8 @@ Minimize round-trips and output tokens by treating `Sculta-Pipe` as a parametric
 | `gear(teeth, module=1.0, h=1.0, pressure_angle=20, bore=0)` | Involute spur gear (tooth 0 on `+X`, center distance `m*(z1+z2)/2`, gear 2 rotated `180/z2` degrees for even `z2` or zero for odd `z2`). Rotate `cyl(bore, h)` with the 32-sided bore for a flush fit, or allow clearance. |
 | `gear(12, module=1, helix=15)`, `gear(32, module=1, h=3, internal=true, rim=2)` | Helical gear and internal ring gear. The spur-gear spacing rule above applies to external spur pairs. |
 | `bevel_gear(16, m=1, cone=45, face_width=3)`, `worm(m=1, starts=1, length=8)` | Specify bevel gear face width with `face_width`. Use `starts` for the worm's thread count. |
-| `extrude2d([(x,y), ...], z0, z1, holes=)` | Extrude closed 2D polygon with optional inner holes |
+| `fillet2d([(x,y,r), ...], segs=4)` | Give each corner its own radius. Use `closed=false` for an open polyline or `profile \| fillet2d(r)` for a shared radius. |
+| `extrude2d(profile, d0, d1, holes=, plane="xy")` | Extrude along Z (XY), Y (`"xz"`, front/back caps) or X (`"yz"`, left/right caps). The two distances are coordinates on the extrusion axis. |
 | `revolve([(r,z), ...], segs=32)` | Lathe profile around Z. Open profiles close to `r=0`. For a ring, repeat the first point at the end. `segs` 3..128, so `segs=5` is five-sided. |
 | `loft([(z, [(x,y), ...]), ...], segs=24)` | Multi-section smooth loft (`segs` 8..128; warns if clamped) |
 | `thread(r0, r1, pitch, turns)` | Watertight helical screw thread |
@@ -182,21 +188,25 @@ Minimize round-trips and output tokens by treating `Sculta-Pipe` as a parametric
   - `section(part, z)` — returns 2D cross-section loop count & area at plane `Z`.
   - `clearance(a, b)` — returns exact minimum 3D distance between parts `a` and `b`.
 - **Advanced Topics (load via `sculta spec --topic <name>` or MCP `inspect({ topic })`):**
+  - `patterns` covers contoured bodies, functional assemblies, curved details and visual refinement. MCP also exposes `sculta://spec/patterns`.
   - `deform` covers `solidify()`, bending, twisting, tapering, curve and lattice warps, noise and smooth Booleans. For a lean anchored at the minimum Z plane, use `part | deform("shear", axis=z, dir=x, factor=0.25)`. Use either `factor` or `angle`.
-  - `curves`: `bezier([...])`, `nurbs([...])`, `sweep(profile2d, path3d, scale_end=, twist=)`
+    - For raised lettering, ribs or grooves, use `detail | map_surface(target, mode="wrap", axis=z, subdivs=2)`. Choose `"project"` for directional projection or `"radial"` for radial projection. In wrap mode, `span=0` preserves arc length. A small negative `offset` embeds the detail for `add()` or `cut()`.
+  - `curves` covers `fillet2d()`, `extrude2d()`, `bezier([...])`, `nurbs([...])` and `sweep(profile2d, path3d, scale_end=, twist=)`.
   - `uv` (alias `normals`) covers `smooth(angle=35)`, `flat()`, `unwrap()`, `tangents()`, `vcolor()` and `decimate()`. For box projection use `box_uv(scale=1)`. For custom mappings on a centered unit box, try `uv(fn=(p,n) -> (p[0]+0.5,p[1]+0.5))` for XY projection or `vcolor(fn=p -> (p[2]+0.5,0.3,0.2))` for a height gradient. Inspect GLB `TEXCOORD_0` and `COLOR_0` respectively.
   - `remesh` covers `repair()`, `remesh(voxel_size=)`, `bisect(normal=, offset=)` and `load()`.
   - `scene` covers parent nodes (`part | group("roof/panels")`), `pivot("base")` and copies sharing one mesh (`inst(_tile, at=[(0,0,0),(2,0,0)], group="roof/panels")`). Export all copies with `--scene` / `scene: true`.
     - Add `camera()`, `light()` or `sun()` as scene statements for glTF nodes. For assembly constraints, use `assert clearance(a,b) >= 0.5, "gap"` or the motion checks `swing_clear()` and `slide_clear()`. A failed assertion rolls back the edit.
   - `stdlib` provides industrial design macros for fastener holes, inserts, hinges and more. Copy the needed `def` into the script before calling it.
-  - `limits` lists the active budgets. In 0.5.0, allow up to 512 items per list, range or placement batch, 8,192 comprehension steps and 2,048 macro calls per eval, 16 nested macro calls and 200,000 faces per part or prototype. Use `inst()` for repeated geometry and split large placement lists.
+  - `limits` lists the active budgets. In 0.6.0, allow up to 512 items per list, range or placement batch, 8,192 comprehension steps and 2,048 macro calls per eval, 16 nested macro calls and 200,000 faces per part or prototype. `array()` and `radial()` allow 256 copies (64 overlapping unions). Use `inst()` for repeated geometry and split large placement lists.
 
-**Required advanced-topic lookup:** Before first using an advanced topic in a modeling task, query `sculta spec --topic <name>` or MCP `inspect({ topic: "<name>" })`. Reuse that result within the task. Some 0.5.0 operators, including `box_uv`, are missing from topic summaries. For unlisted arguments, check a small example against the active engine before applying it to the full scene.
+**Required advanced-topic lookup:** Before first using an advanced topic in a modeling task, query `sculta spec --topic <name>` or MCP `inspect({ topic: "<name>" })`. Reuse that result within the task. Topic summaries omit some supported operators, including `box_uv`. For unlisted arguments, check a small example against the active engine before applying it to the full scene.
 
 **Choose operations by modeling intent:** Use these as starting points when they fit the geometry.
 
 | Modeling need | Operations to consider first | Reference before use |
 |---|---|---|
+| Contoured panels and cases | `fillet2d()` with per-corner radii, then `extrude2d(..., plane="xz")` or `plane="yz"` | `curves` topic |
+| Embossing or engraving on a curved body | `map_surface()` with a detail mesh | `deform` topic |
 | Curved pipes, cables, or parts following a curve | `bezier()` / `nurbs()` paths with `tube()` / `sweep()` | `curves` topic |
 | Springs or general helical tubes | A parametric helical path with `tube()` / `sweep()`; distinguish these from screw-thread solids | `curves` topic |
 | Screw or bolt threads | `thread()` | Existing bolt recipe |
@@ -266,10 +276,26 @@ mug = _body | add(_handle)
   | mat("terracotta", color=(0.72, 0.36, 0.24), metallic=0.0, roughness=0.72)
 ```
 
+### Control Panel with a Wrapped Knob Indicator
+```sculta
+units("mm")
+_outline = fillet2d([(-28,0,2),(28,0,2),(28,36,6),(-28,36,6)], segs=6)
+panel = extrude2d(_outline, 0, 3, plane="xz")
+  | mat("aluminium", color=(0.65,0.68,0.72), metallic=0.8, roughness=0.35)
+
+_dial = cyl(12, 10, segs=64, z0=0)
+_mark = box(1.2, 7, 0.4) | map_surface(_dial, mode="wrap", axis=z, angle=90, offset=-0.1, subdivs=2)
+def mount(p) = p | rot(90,0,0) | move(0,0,18)
+knob = mount(_dial) | mat("rubber", color=(0.12,0.14,0.17), roughness=0.8)
+indicator = mount(_mark) | mat("paint", color=(1,0.52,0.08))
+```
+Wrap the indicator before rotating the knob. Its 0.1 mm overlap is intentional for this visual asset. With `--critique --profile visual --scene --json`, check the knob–indicator contact in `lint.contacts` even when `lint.clean` is true. Reopen the exported assembly with `load_scene("panel.glb")` to preserve the three parts. Loading them as one mesh with `load()` fails strict validation because the shells overlap.
+
 ---
 
 ## 5. Troubleshooting & Best Practices
 
+- **Upgrading older assets to 0.6.0** — Automatic UV layouts can change. Compare the new UVs with the original before reusing a painted or baked texture. Reproject or rebake against the new layout if needed. For `hull()` and `imprint()`, verify geometry before accepting changed output snapshots. Match diagnostics by code when available, since message wording changed.
 - **Through-cuts:** Always make cutting cylinders/boxes taller than the target solid (e.g., cut a `0.4`-thick plate with a `1.0`-tall cylinder) to avoid grazing coplanar ambiguity.
 - **Overlapping joins:** When joining two solids with `add()` (like a bolt head + thread or mug body + handle), overlap them slightly (`0.02` units) rather than kissing at an exact zero-thickness plane.
 - **Bevel order:** Apply `bevel(vertical, w)` *before* `shell(t)` when hollowing an enclosure so inner and outer walls stay clean and uniform.
